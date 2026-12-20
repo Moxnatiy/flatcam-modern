@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flatcam-modern"
+dynamic = ["version"]
+description = "FlatCAM 8.5 ported to Python 3.11+, PyQt6, Shapely 2 and NumPy 2: Gerber/Excellon to G-code for PCB isolation routing"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Juan Pablo Caram (original FlatCAM)" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
+dependencies = [
+    "PyQt6>=6.5",
+    "numpy>=2.0",
+    "shapely>=2.0",
+    "matplotlib>=3.8",
+    "rtree>=1.2",
+    "svg.path>=6.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/Moxnatiy/flatcam-modern"
+Original = "https://bitbucket.org/jpcgt/flatcam"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+flatcam = "flatcam.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "flatcam.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+flatcam = ["share/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

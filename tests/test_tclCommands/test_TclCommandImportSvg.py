@@ -1,6 +1,6 @@
 from os import listdir
 
-from FlatCAMObj import FlatCAMGerber, FlatCAMGeometry
+from flatcam.FlatCAMObj import FlatCAMGerber, FlatCAMGeometry
 
 
 def test_import_svg(self):

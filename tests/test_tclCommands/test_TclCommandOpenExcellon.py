@@ -1,4 +1,4 @@
-from FlatCAMObj import FlatCAMExcellon
+from flatcam.FlatCAMObj import FlatCAMExcellon
 
 
 def test_open_excellon(self):

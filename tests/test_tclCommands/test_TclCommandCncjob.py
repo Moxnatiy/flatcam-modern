@@ -1,4 +1,4 @@
-from FlatCAMObj import FlatCAMGerber, FlatCAMGeometry, FlatCAMObj
+from flatcam.FlatCAMObj import FlatCAMGerber, FlatCAMGeometry, FlatCAMObj
 from .test_TclCommandIsolate import *
 
 def test_cncjob(self):

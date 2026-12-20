@@ -8,7 +8,7 @@ Created on Sun Jan 05 13:30:47 2014
 import os
 os.chdir('../')
 
-from camlib import *
+from flatcam.camlib import *
 #from matplotlib.figure import Figure
 from matplotlib import pyplot
 

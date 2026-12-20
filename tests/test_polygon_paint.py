@@ -1,9 +1,9 @@
 import sys
 import unittest
-from PyQt5 import QtWidgets
-from FlatCAMApp import App
-from FlatCAMObj import FlatCAMGeometry, FlatCAMCNCjob
-from ObjectUI import GerberObjectUI, GeometryObjectUI
+from PyQt6 import QtWidgets
+from flatcam.FlatCAMApp import App
+from flatcam.FlatCAMObj import FlatCAMGeometry, FlatCAMCNCjob
+from flatcam.ObjectUI import GerberObjectUI, GeometryObjectUI
 from time import sleep
 import os
 import tempfile
@@ -13,7 +13,7 @@ from shapely.geometry import LineString, LinearRing, Polygon, MultiPolygon
 class PolyPaintTestCase(unittest.TestCase):
 
     def setUp(self):
-        self.app = QtWidgets.QApplication(sys.argv)
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
         # Create App, keep app defaults (do not load
         # user-defined defaults).

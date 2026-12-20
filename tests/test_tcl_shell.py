@@ -1,13 +1,13 @@
 import sys
 import unittest
-from PyQt5 import QtWidgets
-from PyQt4.QtCore import QThread
+from PyQt6 import QtWidgets
+from PyQt6.QtCore import QThread
 
-from FlatCAMApp import App
+from flatcam.FlatCAMApp import App
 from os import listdir
 from os.path import isfile
-from FlatCAMObj import FlatCAMGerber, FlatCAMGeometry, FlatCAMCNCjob, FlatCAMExcellon
-from ObjectUI import GerberObjectUI, GeometryObjectUI
+from flatcam.FlatCAMObj import FlatCAMGerber, FlatCAMGeometry, FlatCAMCNCjob, FlatCAMExcellon
+from flatcam.ObjectUI import GerberObjectUI, GeometryObjectUI
 from time import sleep
 import os
 import tempfile
@@ -42,7 +42,7 @@ class TclShellTest(unittest.TestCase):
     def setUpClass(cls):
 
         cls.setup = True
-        cls.app = QtWidgets.QApplication(sys.argv)
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
         # Create App, keep app defaults (do not load
         # user-defined defaults).

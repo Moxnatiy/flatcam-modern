@@ -1,4 +1,4 @@
-from FlatCAMObj import FlatCAMGerber, FlatCAMGeometry
+from flatcam.FlatCAMObj import FlatCAMGerber, FlatCAMGeometry
 
 
 def test_interiors(self):

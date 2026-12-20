@@ -1,9 +1,9 @@
 import unittest
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 import sys
-from FlatCAMApp import App
-from FlatCAMObj import FlatCAMExcellon, FlatCAMCNCjob
-from ObjectUI import ExcellonObjectUI
+from flatcam.FlatCAMApp import App
+from flatcam.FlatCAMObj import FlatCAMExcellon, FlatCAMCNCjob
+from flatcam.ObjectUI import ExcellonObjectUI
 import tempfile
 import os
 from time import sleep
@@ -21,7 +21,7 @@ class ExcellonFlowTestCase(unittest.TestCase):
     filename = 'case1.drl'
 
     def setUp(self):
-        self.app = QtWidgets.QApplication(sys.argv)
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
         # Create App, keep app defaults (do not load
         # user-defined defaults).

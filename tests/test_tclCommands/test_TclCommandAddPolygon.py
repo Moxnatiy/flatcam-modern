@@ -1,4 +1,4 @@
-from FlatCAMObj import FlatCAMGeometry
+from flatcam.FlatCAMObj import FlatCAMGeometry
 
 
 def test_add_polygon(self):

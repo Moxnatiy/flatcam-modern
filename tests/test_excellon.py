@@ -1,5 +1,5 @@
 import unittest
-import camlib
+from flatcam import camlib
 
 
 class ExcellonNumberParseTestInch(unittest.TestCase):

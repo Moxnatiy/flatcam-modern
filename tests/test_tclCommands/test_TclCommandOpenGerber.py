@@ -1,4 +1,4 @@
-from FlatCAMObj import FlatCAMGerber
+from flatcam.FlatCAMObj import FlatCAMGerber
 
 
 def test_open_gerber(self):
