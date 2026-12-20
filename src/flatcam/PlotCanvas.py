@@ -6,20 +6,66 @@
 # MIT Licence                                              #
 # ###########################################################
 
-from PyQt6 import QtCore
+from PyQt6 import QtCore, QtGui
 from flatcam import FlatCAMApp
 import logging
 
 # Prevent conflict with Qt5 and above.
 from matplotlib import use as mpl_use
 
-mpl_use("Qt5Agg")
+mpl_use("QtAgg")
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 log = logging.getLogger('base')
+
+
+class PreviewCanvas(FigureCanvas):
+    """
+    FigureCanvasQTAgg that can show a fast preview while panning/zooming.
+
+    Rendering the whole figure with Agg takes tens of milliseconds on a real
+    board (more on HiDPI screens), so doing it on every mouse-move/wheel event
+    makes the view stutter. During such a gesture we instead paint a snapshot
+    of the last full render, transformed so that it matches the new axes
+    limits, and do the real render once the gesture is over.
+    """
+
+    def __init__(self, figure):
+        super().__init__(figure)
+        self._snapshot = None  # QPixmap of the last full render
+        self._clip = None  # Axes area (logical pixels)
+        self._view = QtGui.QTransform()
+
+    def in_preview(self):
+        return self._snapshot is not None
+
+    def begin_preview(self, clip_rect):
+        """Take the snapshot (renders first if a draw is pending)."""
+        snapshot = self.grab()
+        self._snapshot, self._clip, self._view = snapshot, clip_rect, QtGui.QTransform()
+
+    def set_preview_transform(self, transform):
+        self._view = transform
+        self.update()
+
+    def end_preview(self):
+        self._snapshot = None
+
+    def paintEvent(self, event):
+        if self._snapshot is None:
+            return super().paintEvent(event)
+        painter = QtGui.QPainter(self)
+        try:
+            painter.drawPixmap(0, 0, self._snapshot)  # ticks, labels, margins
+            painter.setClipRect(self._clip)
+            painter.fillRect(self._clip, QtGui.QColor("white"))
+            painter.setTransform(self._view)
+            painter.drawPixmap(0, 0, self._snapshot)
+        finally:
+            painter.end()
 
 
 class CanvasCache(QtCore.QObject):
@@ -140,7 +186,7 @@ class PlotCanvas(QtCore.QObject):
         self.axes.axvline(color='Black')
 
         # The canvas is the top level container (FigureCanvasQTAgg)
-        self.canvas = FigureCanvas(self.figure)
+        self.canvas = PreviewCanvas(self.figure)
         # self.canvas.setFocusPolicy(QtCore.Qt.FocusPolicy.ClickFocus)
         # self.canvas.setFocus()
 
@@ -184,6 +230,53 @@ class PlotCanvas(QtCore.QObject):
 
         self.pan_axes = []
         self.panning = False
+
+        # Fast pan/zoom preview (see PreviewCanvas)
+        self._preview_limits = None  # (xmin, xmax, ymin, ymax) of the snapshot
+        self._drawn_limits = None  # axes limits of the last full render
+        self._preview_timer = QtCore.QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(200)  # ms of wheel inactivity before the real render
+        self._preview_timer.timeout.connect(self.finish_preview)
+
+    def _axes_rect(self):
+        """Base axes area in logical (Qt) pixels, top-left origin."""
+        dpr = self.canvas.device_pixel_ratio
+        x0, y0, x1, y1 = self.axes.bbox.extents
+        return QtCore.QRectF(x0 / dpr, self.canvas.height() - y1 / dpr, (x1 - x0) / dpr, (y1 - y0) / dpr)
+
+    def begin_preview(self):
+        """Snapshot the last full render (if not already previewing)."""
+        if self.canvas.in_preview() or not self.canvas.isVisible():
+            return
+        self.canvas.begin_preview(self._axes_rect())  # may render a pending draw -> on_draw()
+        self._preview_limits = self._drawn_limits
+        if self._preview_limits is None:
+            self.canvas.end_preview()
+
+    def update_preview(self):
+        """Map the snapshot onto the current axes limits and repaint."""
+        self.begin_preview()
+        if not self.canvas.in_preview():
+            self.canvas.draw_idle()
+            return
+        x0, x1, y0, y1 = self._preview_limits
+        nx0, nx1 = self.axes.get_xlim()
+        ny0, ny1 = self.axes.get_ylim()
+        r = self._axes_rect()
+        left, top, w, h = r.left(), r.top(), r.width(), r.height()
+        # pixel_new = a * pixel_old + b (x); y points down in Qt.
+        a = (x1 - x0) / (nx1 - nx0)
+        b = left + (x0 - nx0) / (nx1 - nx0) * w - a * left
+        c = (y1 - y0) / (ny1 - ny0)
+        d = top + (ny1 - y1) / (ny1 - ny0) * h - c * top
+        self.canvas.set_preview_transform(QtGui.QTransform(a, 0, 0, c, b, d))
+
+    def finish_preview(self):
+        """Do the real (full quality) render."""
+        self._preview_timer.stop()
+        if self.canvas.in_preview():
+            self.canvas.draw_idle()  # on_draw() ends the preview
 
     def on_new_screen(self):
 
@@ -316,8 +409,8 @@ class PlotCanvas(QtCore.QObject):
             ax.set_ylim((ymin, ymax))
             ax.set_position([x_ratio, y_ratio, 1 - 2 * x_ratio, 1 - 2 * y_ratio])
 
-        # Sync re-draw to proper paint on form resize
-        self.canvas.draw()
+        # Async re-draw: several objects may be (re)plotted in a row.
+        self.canvas.draw_idle()
 
         # #### Temporary place-holder for cached update #####
         self.update_screen_request.emit([0, 0, 0, 0, 0])
@@ -367,12 +460,14 @@ class PlotCanvas(QtCore.QObject):
         ymax = center[1] + new_height * rely
 
         # Adjust axes
+        self.begin_preview()
         for ax in self.figure.get_axes():
             ax.set_xlim((xmin, xmax))
             ax.set_ylim((ymin, ymax))
 
-        # Async re-draw
-        self.canvas.draw_idle()
+        # Fast preview now, real render when the wheel stops.
+        self.update_preview()
+        self._preview_timer.start()
 
         # #### Temporary place-holder for cached update #####
         self.update_screen_request.emit([0, 0, 0, 0, 0])
@@ -384,12 +479,13 @@ class PlotCanvas(QtCore.QObject):
         height = ymax - ymin
 
         # Adjust axes
+        self.begin_preview()
         for ax in self.figure.get_axes():
             ax.set_xlim((xmin + x * width, xmax + x * width))
             ax.set_ylim((ymin + y * height, ymax + y * height))
 
-        # Re-draw
-        self.canvas.draw_idle()
+        self.update_preview()
+        self._preview_timer.start()
 
         # #### Temporary place-holder for cached update #####
         self.update_screen_request.emit([0, 0, 0, 0, 0])
@@ -460,6 +556,8 @@ class PlotCanvas(QtCore.QObject):
             # Set pan view flag
             if len(self.pan_axes) > 0:
                 self.panning = True
+                self._preview_timer.stop()
+                self.begin_preview()
 
     def on_mouse_release(self, event):
 
@@ -470,6 +568,7 @@ class PlotCanvas(QtCore.QObject):
 
             # Clear pan flag
             self.panning = False
+            self.finish_preview()
 
     def on_mouse_move(self, event):
         """
@@ -485,13 +584,16 @@ class PlotCanvas(QtCore.QObject):
             for a in self.pan_axes:
                 a.drag_pan(1, event.key, event.x, event.y)
 
-            # Async re-draw (redraws only on thread idle state, uses timer on backend)
-            self.canvas.draw_idle()
+            # Move the snapshot; the real render happens on button release.
+            self.update_preview()
 
             # #### Temporary place-holder for cached update #####
             self.update_screen_request.emit([0, 0, 0, 0, 0])
 
     def on_draw(self, renderer):
+        # A full render is on screen: the preview snapshot is obsolete.
+        self.canvas.end_preview()
+        self._drawn_limits = self.axes.get_xlim() + self.axes.get_ylim()
 
         # Store background on canvas redraw
         self.background = self.canvas.copy_from_bbox(self.axes.bbox)

@@ -13,6 +13,9 @@ from flatcam.ObjectUI import *
 from flatcam import FlatCAMApp
 import inspect  # TODO: For debugging only.
 from flatcam.camlib import *
+import matplotlib
+from matplotlib.collections import LineCollection
+from flatcam.polygonpatch import PolygonPatch, GeometryLines, line_segments
 from flatcam.FlatCAMCommon import LoudDict
 from flatcam.FlatCAMDraw import FlatCAMDraw
 
@@ -635,37 +638,21 @@ class FlatCAMGerber(FlatCAMObj, Gerber):
 
         geometry = self.solid_geometry
 
-        # Make sure geometry is iterable.
-        try:
-            _ = iter(geometry)
-        except TypeError:
-            geometry = [geometry]
-
-        if self.options["multicolored"]:
-            linespec = '-'
-        else:
-            linespec = 'k-'
-
+        # One artist for the whole object (see flatcam.polygonpatch).
         if self.options["solid"]:
-            for poly in geoms_of(geometry):
-                # TODO: Too many things hardcoded.
-                try:
-                    patch = PolygonPatch(poly,
-                                         facecolor="#BBF268",
-                                         edgecolor="#006E20",
-                                         alpha=0.75,
-                                         zorder=2)
-                    self.axes.add_patch(patch)
-                except AssertionError:
-                    FlatCAMApp.App.log.warning("A geometry component was not a polygon:")
-                    FlatCAMApp.App.log.warning(str(poly))
+            self.axes.add_artist(PolygonPatch(geometry,
+                                             facecolor="#BBF268",
+                                             edgecolor="#006E20",
+                                             alpha=0.75,
+                                             zorder=2))
         else:
-            for poly in geoms_of(geometry):
-                x, y = poly.exterior.xy
-                self.axes.plot(x, y, linespec)
-                for ints in poly.interiors:
-                    x, y = ints.coords.xy
-                    self.axes.plot(x, y, linespec)
+            segments = line_segments(geometry)
+            if self.options["multicolored"]:
+                cycle = matplotlib.rcParams['axes.prop_cycle'].by_key()['color']
+                colors = [cycle[i % len(cycle)] for i in range(len(segments))]
+            else:
+                colors = 'k'
+            self.axes.add_collection(LineCollection(segments, colors=colors), autolim=False)
 
         self.app.plotcanvas.auto_adjust_axes()
 
@@ -1023,27 +1010,15 @@ class FlatCAMExcellon(FlatCAMObj, Excellon):
         if not FlatCAMObj.plot(self):
             return
 
-        try:
-            _ = iter(self.solid_geometry)
-        except TypeError:
-            self.solid_geometry = [self.solid_geometry]
-
-        # Plot excellon (All polygons?)
+        # Plot excellon: one artist for all holes (see flatcam.polygonpatch).
         if self.options["solid"]:
-            for geo in geoms_of(self.solid_geometry):
-                patch = PolygonPatch(geo,
-                                     facecolor="#C40000",
-                                     edgecolor="#750000",
-                                     alpha=0.75,
-                                     zorder=3)
-                self.axes.add_patch(patch)
+            self.axes.add_artist(PolygonPatch(self.solid_geometry,
+                                             facecolor="#C40000",
+                                             edgecolor="#750000",
+                                             alpha=0.75,
+                                             zorder=3))
         else:
-            for geo in geoms_of(self.solid_geometry):
-                x, y = geo.exterior.coords.xy
-                self.axes.plot(x, y, 'r-')
-                for ints in geo.interiors:
-                    x, y = ints.coords.xy
-                    self.axes.plot(x, y, 'g-')
+            self.axes.add_collection(GeometryLines(self.solid_geometry, colors='r'), autolim=False)
 
         self.app.plotcanvas.auto_adjust_axes()
 
@@ -1739,6 +1714,7 @@ class FlatCAMGeometry(FlatCAMObj, Geometry):
         #
         #     FlatCAMApp.App.log.warning("Did not plot:", str(type(geo)))
 
-        self.plot_element(self.solid_geometry)
+        # One LineCollection for the whole object (see flatcam.polygonpatch).
+        self.axes.add_collection(GeometryLines(self.solid_geometry, colors="r"), autolim=False)
 
         self.app.plotcanvas.auto_adjust_axes()

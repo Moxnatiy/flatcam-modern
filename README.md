@@ -111,6 +111,14 @@ VisPy/OpenGL, GDAL, rasterio and ortools, which are much harder to port and inst
   `share:` search path, so the app no longer `chdir`s into its own folder. Command-line
   arguments are parsed in `main()` rather than when the `App` class is imported.
 * `tkinter` is optional (see above).
+* **Canvas performance**: every object is drawn as a single matplotlib artist
+  (one compound patch or one `LineCollection`) instead of one artist per
+  polygon/path; patches are added without matplotlib's per-segment data-limit
+  scan; CNC previews union the tool paths per kind and skip path numbers on jobs
+  with more than 100 paths. Panning and wheel zoom paint a transformed snapshot of
+  the last render and re-render once the gesture ends, instead of re-rendering on
+  every mouse event. Measured on a real board on a Retina Mac: Gerber plot
+  0.5 s → 0.03 s, CNC plot 0.58 s → 0.1 s, a pan/zoom step ~100 ms → 4–8 ms.
 * Disabled the automatic version check and usage statistics upload to flatcam.org
   (the service is gone).
 * Bug fixes: `path_connect` used `left.coords` in the "right" branch; invalid escape

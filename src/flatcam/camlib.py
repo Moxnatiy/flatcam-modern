@@ -37,7 +37,8 @@ from shapely.wkt import dumps as sdumps
 from shapely.geometry.base import BaseGeometry, BaseMultipartGeometry
 
 # Used for solid polygons in Matplotlib
-from flatcam.polygonpatch import PolygonPatch
+from flatcam.polygonpatch import PolygonPatch, GeometryLines
+import shapely
 
 import json
 # TODO: Commented for FlatCAM packaging with cx_freeze
@@ -3026,6 +3027,10 @@ class CNCjob(Geometry):
     =====================  =========================================
     """
 
+    # plot2(): above this many G-code paths the path numbers are not drawn
+    # (hundreds of text labels make every redraw slow).
+    max_path_labels = 100
+
     defaults = {
         "zdownrate": None,
         "coordinate_format": "X%.4fY%.4f"
@@ -3521,30 +3526,31 @@ class CNCjob(Geometry):
         :param tool_tolerance: Tolerance when drawing the toolshape.
         :return: None
         """
-        path_num = 0
-
         if tooldia is None:
             tooldia = self.tooldia
 
-        if tooldia == 0:
-            for geo in self.gcode_parsed:
-                linespec = '--'
-                linecolor = color[geo['kind'][0]][1]
-                if geo['kind'][0] == 'C':
-                    linespec = 'k-'
-                x, y = geo['geom'].coords.xy
-                axes.plot(x, y, linespec, color=linecolor)
-        else:
-            for geo in self.gcode_parsed:
-                path_num += 1
-                axes.annotate(str(path_num), xy=geo['geom'].coords[0],
-                              xycoords='data')
+        # Group the paths by kind ("T"ravel / "C"ut) and draw each group as a
+        # single artist: one patch/line per G-code path makes the canvas crawl.
+        groups = {}
+        for geo in self.gcode_parsed:
+            groups.setdefault(geo['kind'][0], []).append(geo['geom'])
 
-                poly = geo['geom'].buffer(tooldia / 2.0).simplify(tool_tolerance)
-                patch = PolygonPatch(poly, facecolor=color[geo['kind'][0]][0],
-                                     edgecolor=color[geo['kind'][0]][1],
-                                     alpha=alpha[geo['kind'][0]], zorder=2)
-                axes.add_patch(patch)
+        for kind, geoms in groups.items():
+            facecolor, edgecolor = color.get(kind, color["C"])
+            if tooldia == 0:
+                axes.add_collection(GeometryLines(geoms, colors='k' if kind == 'C' else edgecolor,
+                                                  linestyles='solid' if kind == 'C' else 'dashed'),
+                                    autolim=False)
+            else:
+                area = shapely.union_all(shapely.buffer(np.array(geoms, dtype=object), tooldia / 2.0))
+                axes.add_artist(PolygonPatch(area.simplify(tool_tolerance),
+                                            facecolor=facecolor, edgecolor=edgecolor,
+                                            alpha=alpha.get(kind, 1.0), zorder=2))
+
+        # Path numbers. Text is expensive to render: skip on big jobs.
+        if tooldia != 0 and len(self.gcode_parsed) <= self.max_path_labels:
+            for path_num, geo in enumerate(self.gcode_parsed, start=1):
+                axes.annotate(str(path_num), xy=geo['geom'].coords[0], xycoords='data')
 
     def create_geometry(self):
         # TODO: This takes forever. Too much data?
