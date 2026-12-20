@@ -1380,10 +1380,6 @@ class FlatCAMGeometry(FlatCAMObj, Geometry):
 
             geo_obj.options["cnctooldia"] = tooldia
 
-            # Experimental...
-            print("Indexing...")
-            geo_obj.make_index()
-            print("Done")
 
             self.app.inform.emit("Done.")
 
@@ -1464,10 +1460,6 @@ class FlatCAMGeometry(FlatCAMObj, Geometry):
 
             geo_obj.options["cnctooldia"] = tooldia
 
-            # Experimental...
-            print("Indexing...")
-            geo_obj.make_index()
-            print("Done")
 
             self.app.inform.emit("Done.")
 

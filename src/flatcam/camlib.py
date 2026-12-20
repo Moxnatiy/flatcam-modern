@@ -505,7 +505,10 @@ class Geometry(object):
 
         # Can only result in a Polygon or MultiPolygon
         # NOTE: The resulting polygon can be "empty".
-        current = polygon.buffer(-tooldia / 2.0)
+        # Simplify every offset by 1% of the tool: each inward offset adds arc
+        # vertices at concave corners, which otherwise multiply pass after pass.
+        tolerance = tooldia * 0.01
+        current = polygon.buffer(-tooldia / 2.0).simplify(tolerance)
         if current.area == 0:
             # Otherwise, trying to to insert current.exterior == None
             # into the FlatCAMStorage will fail.
@@ -527,7 +530,7 @@ class Geometry(object):
         while True:
 
             # Can only result in a Polygon or MultiPolygon
-            current = current.buffer(-tooldia * (1 - overlap))
+            current = current.buffer(-tooldia * (1 - overlap)).simplify(tolerance)
             if current.area > 0:
 
                 # current can be a MultiPolygon
@@ -690,14 +693,17 @@ class Geometry(object):
         lines_trimmed = linesgeo.intersection(margin_poly)
 
         # Add lines to storage
-        for line in lines_trimmed:
-            geoms.insert(line)
+        for line in shapely.get_parts(lines_trimmed):
+            if isinstance(line, LineString) and not line.is_empty:
+                geoms.insert(line)
 
         # Add margin (contour) to storage
         if contour:
-            geoms.insert(margin_poly.exterior)
-            for ints in margin_poly.interiors:
-                geoms.insert(ints)
+            for mp in shapely.get_parts(margin_poly):
+                if isinstance(mp, Polygon) and not mp.is_empty:
+                    geoms.insert(mp.exterior)
+                    for ints in mp.interiors:
+                        geoms.insert(ints)
 
         # Optimization: Reduce lifts
         if connect:
@@ -769,59 +775,50 @@ class Geometry(object):
         # optimized_paths = []
         optimized_paths = FlatCAMRTreeStorage()
         optimized_paths.get_points = get_pts
-        path_count = 0
+
+        # Many containment tests against the same polygon: prepare it once.
+        shapely.prepare(boundary)  # in place
+        half_dia = tooldia / 2
+
+        # The path being built is kept as a coordinate list and turned into a
+        # LineString only when it is finished: rebuilding the LineString on
+        # every join made this quadratic in the number of vertices.
         current_pt = (0, 0)
-        pt, geo = storage.nearest(current_pt)
+        try:
+            pt, geo = storage.nearest(current_pt)
+        except StopIteration:
+            return optimized_paths
         storage.remove(geo)
-        geo = LineString(geo)
-        current_pt = geo.coords[-1]
+        path = list(geo.coords)
+        current_pt = path[-1]
         try:
             while True:
-                path_count += 1
-                # log.debug("Path %d" % path_count)
-
                 pt, candidate = storage.nearest(current_pt)
                 storage.remove(candidate)
-                candidate = LineString(candidate)
+                coords = list(candidate.coords)
 
                 # If last point in geometry is the nearest
                 # then reverse coordinates.
                 # but prefer the first one if last == first
-                if pt != candidate.coords[0] and pt == candidate.coords[-1]:
-                    candidate = type(candidate)(list(candidate.coords)[::-1])  # Shapely 2: geometries are immutable
+                if pt != coords[0] and pt == coords[-1]:
+                    coords.reverse()
 
                 # Straight line from current_pt to pt.
                 # Is the toolpath inside the geometry?
                 walk_path = LineString([current_pt, pt])
-                walk_cut = walk_path.buffer(tooldia / 2)
-
-                if walk_cut.within(boundary) and walk_path.length < max_walk:
-                    # log.debug("Walk to path #%d is inside. Joining." % path_count)
-
+                if walk_path.length < max_walk and \
+                        boundary.contains(walk_path.buffer(half_dia, quad_segs=4)):
                     # Completely inside. Append...
-                    geo = type(geo)(list(geo.coords) + list(candidate.coords))  # Shapely 2: geometries are immutable
-                    # try:
-                    #     last = optimized_paths[-1]
-                    #     last.coords = list(last.coords) + list(geo.coords)
-                    # except IndexError:
-                    #     optimized_paths.append(geo)
-
+                    path.extend(coords)
                 else:
-
                     # Have to lift tool. End path.
-                    # log.debug("Path #%d not within boundary. Next." % path_count)
-                    # optimized_paths.append(geo)
-                    optimized_paths.insert(geo)
-                    geo = candidate
+                    optimized_paths.insert(LineString(path))
+                    path = coords
 
-                current_pt = geo.coords[-1]
-
-                # Next
-                # pt, geo = storage.nearest(current_pt)
+                current_pt = path[-1]
 
         except StopIteration:  # Nothing left in storage.
-            # pass
-            optimized_paths.insert(geo)
+            optimized_paths.insert(LineString(path))
 
         return optimized_paths
 
