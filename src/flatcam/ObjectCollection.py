@@ -192,7 +192,10 @@ class ObjectCollection:
                         state = QtCore.Qt.CheckState.Checked
 
                     item.setCheckState(state)
+                    # Sync the checkbox without firing its handler: the caller plots once.
+                    obj.ui.plot_cb.blockSignals(True)
                     obj.ui.plot_cb.set_value(state == QtCore.Qt.CheckState.Checked)
+                    obj.ui.plot_cb.blockSignals(False)
                     break
             self.model.blockSignals(False)
 

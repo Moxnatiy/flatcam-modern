@@ -68,7 +68,7 @@ class App(QtCore.QObject):
 
     # # Logging ##
     log = logging.getLogger('base')
-    log.setLevel(logging.DEBUG)
+    log.setLevel(logging.DEBUG if FlatCAMVersion.debug_logging() else logging.WARNING)
     # log.setLevel(logging.WARNING)
     formatter = logging.Formatter('[%(levelname)s][%(threadName)s] %(message)s')
     handler = logging.StreamHandler()
@@ -281,20 +281,21 @@ class App(QtCore.QObject):
 
         self.defaults = LoudDict()
         self.defaults.set_change_callback(self.on_defaults_dict_change)  # When the dictionary changes.
+        # Factory defaults are metric (KiCad and 3D printer firmware work in mm).
         self.defaults.update({
             "global_mouse_pan_button": 2,
             "serial": 0,
             "stats": {},
-            "units": "IN",
+            "units": "MM",
             "gerber_plot": True,
             "gerber_solid": True,
             "gerber_multicolored": False,
-            "gerber_isotooldia": 0.016,
+            "gerber_isotooldia": 0.4,
             "gerber_isopasses": 1,
             "gerber_isooverlap": 0.15,
-            "gerber_cutouttooldia": 0.07,
-            "gerber_cutoutmargin": 0.1,
-            "gerber_cutoutgapsize": 0.15,
+            "gerber_cutouttooldia": 1.8,
+            "gerber_cutoutmargin": 2.5,
+            "gerber_cutoutgapsize": 4.0,
             "gerber_gaps": "4",
             "gerber_noncoppermargin": 0.0,
             "gerber_noncopperrounded": False,
@@ -303,26 +304,26 @@ class App(QtCore.QObject):
             "gerber_use_buffer_for_union": True,
             "excellon_plot": True,
             "excellon_solid": False,
-            "excellon_drillz": -0.1,
-            "excellon_travelz": 0.1,
-            "excellon_feedrate": 3.0,
+            "excellon_drillz": -2.5,
+            "excellon_travelz": 2.5,
+            "excellon_feedrate": 75.0,
             "excellon_spindlespeed": None,
-            "excellon_toolchangez": 1.0,
-            "excellon_tooldia": 0.016,
+            "excellon_toolchangez": 25.0,
+            "excellon_tooldia": 0.4,
             "geometry_plot": True,
-            "geometry_cutz": -0.002,
-            "geometry_travelz": 0.1,
-            "geometry_feedrate": 3.0,
-            "geometry_cnctooldia": 0.016,
+            "geometry_cutz": -0.05,
+            "geometry_travelz": 2.5,
+            "geometry_feedrate": 75.0,
+            "geometry_cnctooldia": 0.4,
             "geometry_spindlespeed": None,
-            "geometry_painttooldia": 0.07,
+            "geometry_painttooldia": 1.8,
             "geometry_paintoverlap": 0.15,
             "geometry_paintmargin": 0.0,
             "geometry_selectmethod": "single",
             "geometry_pathconnect": True,
             "geometry_paintcontour": True,
             "cncjob_plot": True,
-            "cncjob_tooldia": 0.016,
+            "cncjob_tooldia": 0.4,
             "cncjob_prepend": "",
             "cncjob_append": "",
             "cncjob_dwell": True,
@@ -424,17 +425,17 @@ class App(QtCore.QObject):
         self.options = LoudDict()
         self.options.set_change_callback(self.on_options_dict_change)
         self.options.update({
-            "units": "IN",
+            "units": "MM",
             "gerber_plot": True,
             "gerber_solid": True,
             "gerber_multicolored": False,
-            "gerber_isotooldia": 0.016,
+            "gerber_isotooldia": 0.4,
             "gerber_isopasses": 1,
             "gerber_isooverlap": 0.15,
             "gerber_combine_passes": True,
-            "gerber_cutouttooldia": 0.07,
-            "gerber_cutoutmargin": 0.1,
-            "gerber_cutoutgapsize": 0.15,
+            "gerber_cutouttooldia": 1.8,
+            "gerber_cutoutmargin": 2.5,
+            "gerber_cutoutgapsize": 4.0,
             "gerber_gaps": "4",
             "gerber_noncoppermargin": 0.0,
             "gerber_noncopperrounded": False,
@@ -442,24 +443,24 @@ class App(QtCore.QObject):
             "gerber_bboxrounded": False,
             "excellon_plot": True,
             "excellon_solid": False,
-            "excellon_drillz": -0.1,
-            "excellon_travelz": 0.1,
-            "excellon_feedrate": 3.0,
+            "excellon_drillz": -2.5,
+            "excellon_travelz": 2.5,
+            "excellon_feedrate": 75.0,
             "excellon_spindlespeed": None,
-            "excellon_toolchangez": 1.0,
-            "excellon_tooldia": 0.016,
+            "excellon_toolchangez": 25.0,
+            "excellon_tooldia": 0.4,
             "geometry_plot": True,
-            "geometry_cutz": -0.002,
-            "geometry_travelz": 0.1,
-            "geometry_feedrate": 3.0,
+            "geometry_cutz": -0.05,
+            "geometry_travelz": 2.5,
+            "geometry_feedrate": 75.0,
             "geometry_spindlespeed": None,
-            "geometry_cnctooldia": 0.016,
-            "geometry_painttooldia": 0.07,
+            "geometry_cnctooldia": 0.4,
+            "geometry_painttooldia": 1.8,
             "geometry_paintoverlap": 0.15,
             "geometry_paintmargin": 0.0,
             "geometry_selectmethod": "single",
             "cncjob_plot": True,
-            "cncjob_tooldia": 0.016,
+            "cncjob_tooldia": 0.4,
             "cncjob_prepend": "",
             "cncjob_append": "",
             "background_timeout": 300000,  # Default value is 5 minutes
@@ -1421,8 +1422,9 @@ class App(QtCore.QObject):
                       'excellon_travelz', 'excellon_feedrate', 'excellon_toolchangez', 'excellon_tooldia',
                       'cncjob_tooldia',
                       'geometry_cutz', 'geometry_travelz', 'geometry_feedrate',
-                      'geometry_cnctooldia', 'geometry_painttooldia', 'geometry_paintoverlap',
-                      'geometry_paintmargin']
+                      'geometry_cnctooldia', 'geometry_painttooldia',
+                      'geometry_paintmargin', 'gerber_cutouttooldia']
+        # (geometry_paintoverlap is a fraction of the tool diameter, not a length)
 
         def scale_options(sfactor):
             for dim in dimensions:

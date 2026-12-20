@@ -252,7 +252,7 @@ class FlatCAMObj(QtCore.QObject):
         try:
             self.form_fields[option].set_value(self.options[option])
         except KeyError:
-            self.app.log.warning("Tried to set an option or field that does not exist: %s" % option)
+            self.app.log.debug("Tried to set an option or field that does not exist: %s" % option)
 
     def read_form_item(self, option):
         """
@@ -266,7 +266,7 @@ class FlatCAMObj(QtCore.QObject):
         try:
             self.options[option] = self.form_fields[option].get_value()
         except KeyError:
-            self.app.log.warning("Failed to read option from field: %s" % option)
+            self.app.log.debug("Failed to read option from field: %s" % option)
 
         # #try read field only when option have equivalent in form_fields
         # if option in self.form_fields:

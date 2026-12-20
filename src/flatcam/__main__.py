@@ -11,7 +11,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="flatcam", description="FlatCAM: 2D computer-aided PCB manufacturing")
     parser.add_argument("--shellfile", metavar="FILE",
                         help="Tcl script to run in the FlatCAM shell after start-up")
+    parser.add_argument("--debug", action="store_true",
+                        help="verbose debug logging (same as FLATCAM_DEBUG=1)")
     args, qt_args = parser.parse_known_args(argv if argv is not None else sys.argv[1:])
+    if args.debug:
+        os.environ["FLATCAM_DEBUG"] = "1"
 
     from PyQt6 import QtCore, QtWidgets
 

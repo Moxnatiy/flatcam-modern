@@ -51,9 +51,10 @@ import itertools
 from flatcam.svgparse import *
 
 import logging
+from flatcam.FlatCAMVersion import debug_logging
 
 log = logging.getLogger('base2')
-log.setLevel(logging.DEBUG)
+log.setLevel(logging.DEBUG if debug_logging() else logging.WARNING)
 # log.setLevel(logging.WARNING)
 # log.setLevel(logging.INFO)
 formatter = logging.Formatter('[%(levelname)s] %(message)s')
@@ -2409,7 +2410,12 @@ class Gerber(Geometry):
                     continue
 
                 # ## Line did not match any pattern. warning user.
-                log.warning("Line ignored (%d): %s" % (line_num, gline))
+                # Gerber X2 attributes (%TF, %TA, %TO, %TD, written by KiCad etc.)
+                # carry metadata only.
+                if re.match(r'^%T[FAOD]', gline):
+                    log.debug("X2 attribute ignored (%d): %s" % (line_num, gline))
+                else:
+                    log.warning("Line ignored (%d): %s" % (line_num, gline))
 
             if len(path) > 1:
                 # EOF, create shapely LineString if something still in path
@@ -3535,6 +3541,16 @@ class CNCjob(Geometry):
         for geo in self.gcode_parsed:
             groups.setdefault(geo['kind'][0], []).append(geo['geom'])
 
+        # Tool-width areas are only for display: 4 segments per quarter circle
+        # (error < 1% of the radius) and cached, so toggling visibility is cheap.
+        key = (tooldia, len(self.gcode_parsed),
+               id(self.gcode_parsed[0]['geom']) if self.gcode_parsed else None)
+        cache = getattr(self, '_plot2_cache', None)
+        if cache is None or cache[0] != key:
+            cache = (key, {})
+            self._plot2_cache = cache
+        areas = cache[1]
+
         for kind, geoms in groups.items():
             facecolor, edgecolor = color.get(kind, color["C"])
             if tooldia == 0:
@@ -3542,8 +3558,10 @@ class CNCjob(Geometry):
                                                   linestyles='solid' if kind == 'C' else 'dashed'),
                                     autolim=False)
             else:
-                area = shapely.union_all(shapely.buffer(np.array(geoms, dtype=object), tooldia / 2.0))
-                axes.add_artist(PolygonPatch(area.simplify(tool_tolerance),
+                if kind not in areas:
+                    areas[kind] = shapely.union_all(
+                        shapely.buffer(np.array(geoms, dtype=object), tooldia / 2.0, quad_segs=4))
+                axes.add_artist(PolygonPatch(areas[kind],
                                             facecolor=facecolor, edgecolor=edgecolor,
                                             alpha=alpha.get(kind, 1.0), zorder=2))
 

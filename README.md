@@ -111,6 +111,11 @@ VisPy/OpenGL, GDAL, rasterio and ortools, which are much harder to port and inst
   `share:` search path, so the app no longer `chdir`s into its own folder. Command-line
   arguments are parsed in `main()` rather than when the `App` class is imported.
 * `tkinter` is optional (see above).
+* Factory defaults are metric (mm), since KiCad and printer firmware use mm. Saved
+  settings in `~/.FlatCAM` still win: switch units in *Options* if yours are inch.
+* Quiet console by default; `flatcam --debug` (or `FLATCAM_DEBUG=1`) restores the
+  verbose log. Gerber X2 attributes (`%TF/%TA/%TO/%TD`, written by KiCad) are no
+  longer reported as ignored lines.
 * **Canvas performance**: every object is drawn as a single matplotlib artist
   (one compound patch or one `LineCollection`) instead of one artist per
   polygon/path; patches are added without matplotlib's per-segment data-limit

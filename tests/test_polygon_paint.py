@@ -18,6 +18,9 @@ class PolyPaintTestCase(unittest.TestCase):
         # Create App, keep app defaults (do not load
         # user-defined defaults).
         self.fc = App(user_defaults=False)
+        # These tests use inch-scale tool sizes; factory defaults are now metric.
+        self.fc.defaults['units'] = 'IN'
+        self.fc.options['units'] = 'IN'
 
     def tearDown(self):
 

@@ -11,6 +11,7 @@
 # ################################################
 
 import logging
+import os
 
 version = {
     "number": 8.5,
@@ -20,13 +21,18 @@ version = {
 }
 
 
+def debug_logging():
+    return os.environ.get("FLATCAM_DEBUG", "") not in ("", "0")
+
+
 def setup(app):
     app.version = version["number"]
     app.version_date = version["date"]
-    if version["release"]:
-        app.log.setLevel(logging.WARNING)
-    else:
-        app.log.setLevel(logging.DEBUG)
+    # Verbose logs only on request (flatcam --debug): printing thousands of
+    # debug lines while parsing a Gerber slows everything down.
+    level = logging.DEBUG if debug_logging() else logging.WARNING
+    for name in ('base', 'base2'):
+        logging.getLogger(name).setLevel(level)
 
     if version["name"] is None and version["release"] is False:
         app.version_name = "Development Version"
