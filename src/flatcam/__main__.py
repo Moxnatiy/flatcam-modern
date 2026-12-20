@@ -3,8 +3,32 @@ Entry point: ``flatcam`` (console script) or ``python -m flatcam``.
 """
 
 import argparse
+import logging
 import os
 import sys
+import traceback
+
+
+def _install_excepthook(get_app):
+    """
+    PyQt6 aborts the whole process on an exception that escapes a slot,
+    unless sys.excepthook is replaced. Log it and report it in the status
+    bar instead, so one bug does not cost the user their session.
+    """
+    def hook(exc_type, exc, tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            sys.__excepthook__(exc_type, exc, tb)
+            return
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        logging.getLogger("base").error("Unhandled exception:\n%s", text)
+        fc = get_app()
+        if fc is not None:
+            try:
+                fc.inform.emit("[error] %s: %s (details in the terminal)" % (exc_type.__name__, exc))
+            except Exception:
+                pass
+
+    sys.excepthook = hook
 
 
 def main(argv=None):
@@ -31,8 +55,12 @@ def main(argv=None):
 
     from flatcam.FlatCAMApp import App
 
+    holder = {}
+    _install_excepthook(lambda: holder.get("app"))
+
     shellfile = os.path.abspath(args.shellfile) if args.shellfile else None
-    fc = App(shellfile=shellfile)  # noqa: F841 - keep a reference for the lifetime of the event loop
+    fc = App(shellfile=shellfile)
+    holder["app"] = fc  # also keeps a reference for the lifetime of the event loop
     return app.exec()
 
 

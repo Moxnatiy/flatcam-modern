@@ -19,6 +19,7 @@ import urllib.error
 import random
 import logging
 import json
+import math
 import re
 import webbrowser
 import os
@@ -1094,7 +1095,10 @@ class App(QtCore.QObject):
         # have been invoked in a separate thread.
         t1 = time.time()
         self.log.debug("%f seconds before initialize()." % (t1 - t0))
-        initialize(obj, self)
+        if initialize(obj, self) == "fail":
+            # Nothing to add (file missing, unreadable or empty).
+            self.log.debug("initialize() failed; object %s not created." % name)
+            return "fail"
         t2 = time.time()
         self.log.debug("%f seconds executing initialize()." % (t2 - t1))
 
@@ -1615,6 +1619,8 @@ class App(QtCore.QObject):
         """
 
         xmin, ymin, xmax, ymax = self.collection.get_bounds()
+        if not all(math.isfinite(v) for v in (xmin, ymin, xmax, ymax)):
+            return  # no objects with geometry
         width = xmax - xmin
         height = ymax - ymin
         xmin -= 0.05 * width
@@ -2083,24 +2089,24 @@ class App(QtCore.QObject):
                 app_obj.inform.emit("[error] Failed to open file: " + filename)
                 app_obj.progress.emit(0)
                 log.debug('Failed to open file: ' + filename)
-                return
+                return "fail"
 
             except ParseError as e:
                 app_obj.inform.emit("[error] Failed to parse file: " + filename + ". " + str(e))
                 app_obj.progress.emit(0)
                 self.log.error(str(e))
-                return
+                return "fail"
 
             except Exception:
                 msg = "[error] An internal error has ocurred. See shell.\n"
                 msg += traceback.format_exc()
                 app_obj.inform.emit(msg)
-                return
+                return "fail"
 
             if gerber_obj.is_empty():
                 app_obj.inform.emit("[error] No geometry found in file: " + filename)
-                self.collection.set_active(gerber_obj.options["name"])
-                self.collection.delete_active()
+                app_obj.progress.emit(0)
+                return "fail"
 
             # Further parsing
             self.progress.emit(70)  # TODO: Note the mixture of self and app_obj used here
@@ -2115,7 +2121,8 @@ class App(QtCore.QObject):
             name = outname or filename.split('/')[-1].split('\\')[-1]
 
             # ## Object creation ###
-            self.new_object("gerber", name, obj_init)
+            if self.new_object("gerber", name, obj_init) == "fail":
+                return
 
             # Register recent file
             self.file_opened.emit("gerber", filename)
@@ -2151,14 +2158,14 @@ class App(QtCore.QObject):
             except IOError:
                 app_obj.inform.emit("[error] Cannot open file: " + filename)
                 self.progress.emit(0)  # TODO: self and app_bjj mixed
-                return "Cannot open file: " + filename
+                return "fail"
 
             except Exception:
                 msg = "[error] An internal error has ocurred. See shell.\n"
                 msg += traceback.format_exc()
                 log.debug(msg)
                 app_obj.inform.emit(msg)
-                return
+                return "fail"
 
             try:
                 excellon_obj.create_geometry()
@@ -2167,12 +2174,11 @@ class App(QtCore.QObject):
                 msg = "[error] An internal error has ocurred. See shell.\n"
                 msg += traceback.format_exc()
                 app_obj.inform.emit(msg)
-                return
+                return "fail"
 
             if excellon_obj.is_empty():
                 app_obj.inform.emit("[error] No geometry found in file: " + filename)
-                self.collection.set_active(excellon_obj.options["name"])
-                self.collection.delete_active()
+                return "fail"
             # self.progress.emit(70)
 
         with self.proc_container.new("Opening Excellon."):
@@ -2180,7 +2186,8 @@ class App(QtCore.QObject):
             # Object name
             name = outname or filename.split('/')[-1].split('\\')[-1]
 
-            self.new_object("excellon", name, obj_init)
+            if self.new_object("excellon", name, obj_init) == "fail":
+                return
 
             # Register recent file
             self.file_opened.emit("excellon", filename)
@@ -2222,7 +2229,7 @@ class App(QtCore.QObject):
             except IOError:
                 app_obj_.inform.emit("[error] Failed to open " + filename)
                 self.progress.emit(0)
-                return ("Failed to open " + filename)
+                return "fail"
 
             job_obj.gcode = gcode
 
@@ -2239,7 +2246,8 @@ class App(QtCore.QObject):
 
             # New object creation and file processing
             try:
-                self.new_object("cncjob", name, obj_init)
+                if self.new_object("cncjob", name, obj_init) == "fail":
+                    return
             except Exception as e:
                 # e = sys.exc_info()
                 App.log.error(str(e))
