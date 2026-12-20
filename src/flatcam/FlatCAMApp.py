@@ -569,6 +569,7 @@ class App(QtCore.QObject):
         # Options
         self.ui.options_combo.activated.connect(self.on_options_combo_change)
         self.options_form.units_radio.group_toggle_fn = self.on_toggle_units
+        self.defaults_form.units_radio.group_toggle_fn = self.on_toggle_units_defaults
         # Notebook tabs
 
         # ###################
@@ -1420,19 +1421,8 @@ class App(QtCore.QObject):
             self.log.debug("on_toggle_units(): Same as options, so ignoring.")
             return
 
-        # Options to scale
-        dimensions = ['gerber_isotooldia', 'gerber_cutoutmargin', 'gerber_cutoutgapsize',
-                      'gerber_noncoppermargin', 'gerber_bboxmargin', 'excellon_drillz',
-                      'excellon_travelz', 'excellon_feedrate', 'excellon_toolchangez', 'excellon_tooldia',
-                      'cncjob_tooldia',
-                      'geometry_cutz', 'geometry_travelz', 'geometry_feedrate',
-                      'geometry_cnctooldia', 'geometry_painttooldia',
-                      'geometry_paintmargin', 'gerber_cutouttooldia']
-        # (geometry_paintoverlap is a fraction of the tool diameter, not a length)
-
         def scale_options(sfactor):
-            for dim in dimensions:
-                self.options[dim] *= sfactor
+            self.scale_dimensions(self.options, sfactor)
 
         # The scaling factor depending on choice of units.
         factor = 1 / 25.4
@@ -1473,6 +1463,43 @@ class App(QtCore.QObject):
         self.inform.emit("Converted units to %s" % self.options["units"])
         # self.ui.units_label.setText("[" + self.options["units"] + "]")
         self.set_screen_units(self.options["units"])
+
+    # Options that are lengths (or length/time) and must be scaled when the
+    # units change. geometry_paintoverlap is a fraction of the tool diameter.
+    UNIT_DIMENSIONS = ('gerber_isotooldia', 'gerber_cutoutmargin', 'gerber_cutoutgapsize',
+                       'gerber_noncoppermargin', 'gerber_bboxmargin', 'gerber_cutouttooldia',
+                       'excellon_drillz', 'excellon_travelz', 'excellon_feedrate',
+                       'excellon_toolchangez', 'excellon_tooldia', 'cncjob_tooldia',
+                       'geometry_cutz', 'geometry_travelz', 'geometry_feedrate',
+                       'geometry_cnctooldia', 'geometry_painttooldia', 'geometry_paintmargin')
+
+    @classmethod
+    def scale_dimensions(cls, values, factor):
+        for dim in cls.UNIT_DIMENSIONS:
+            if isinstance(values.get(dim), (int, float)):
+                values[dim] = values[dim] * factor
+
+    def on_toggle_units_defaults(self):
+        """
+        Units radio of the *Application defaults* form: convert the default
+        lengths along with the units, so 0.016 in becomes 0.4064 mm instead
+        of silently turning into 0.016 mm.
+        """
+        if self.toggle_units_ignore:
+            return
+        new = (self.defaults_form.units_radio.get_value() or "").upper()
+        old = str(self.defaults.get("units", "")).upper()
+        if new not in ("IN", "MM") or new == old:
+            return
+        self.defaults_read_form()  # keep any other edits in the form
+        self.scale_dimensions(self.defaults, 25.4 if new == "MM" else 1 / 25.4)
+        self.defaults["units"] = new
+        self.toggle_units_ignore = True
+        try:
+            self.defaults_write_form()
+        finally:
+            self.toggle_units_ignore = False
+        self.inform.emit("Default values converted to %s." % new)
 
     def on_options_combo_change(self, sel):
         """
