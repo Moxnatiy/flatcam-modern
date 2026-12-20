@@ -4290,7 +4290,7 @@ class App(QtCore.QObject):
                 self.ui.recent.addAction(action)
 
             except KeyError:
-                App.log.error("Unsupported file type: %s" % recent["kind"])
+                App.log.debug("Recent list: unsupported file type: %s" % recent["kind"])
 
         # self.builder.get_object('open_recent').set_submenu(recent_menu)
         # self.ui.menufilerecent.set_submenu(recent_menu)

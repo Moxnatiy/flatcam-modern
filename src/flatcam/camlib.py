@@ -2434,19 +2434,19 @@ class Gerber(Geometry):
                 self.solid_geometry = poly_buffer
                 return
 
-            log.warning("Joining %d polygons." % len(poly_buffer))
+            log.debug("Joining %d polygons." % len(poly_buffer))
             if self.use_buffer_for_union:
                 log.debug("Union by buffer...")
                 new_poly = MultiPolygon([p for g in poly_buffer for p in autolist(g)
                                          if p.geom_type == 'Polygon'])
                 new_poly = new_poly.buffer(0.00000001)
                 new_poly = new_poly.buffer(-0.00000001)
-                log.warning("Union(buffer) done.")
+                log.debug("Union(buffer) done.")
             else:
                 log.debug("Union by union()...")
                 new_poly = unary_union(poly_buffer)
                 new_poly = new_poly.buffer(0)
-                log.warning("Union done.")
+                log.debug("Union done.")
             if current_polarity == 'D':
                 self.solid_geometry = self.solid_geometry.union(new_poly)
             else:
@@ -2839,7 +2839,11 @@ class Excellon(Geometry):
                         log.debug("  Units/Format: %s %s" % (self.units, self.zeros))
                         continue
 
-                log.warning("Line ignored: %s" % eline)
+                # Comments and codes that need no action (KiCad writes them all).
+                if eline.startswith(';') or eline.strip() in ('G90', 'G05', 'M30', 'FMAT,2', 'FMAT,1'):
+                    log.debug("Line ignored: %s" % eline)
+                else:
+                    log.warning("Line ignored: %s" % eline)
 
             log.info("Zeros: %s, Units %s." % (self.zeros, self.units))
 
